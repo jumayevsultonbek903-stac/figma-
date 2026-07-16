@@ -1,0 +1,261 @@
+﻿<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <title>Antigravity Labyrinth - HUD Design</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      background: linear-gradient(135deg,#000208 0%,#000a1f 50%,#000208 100%);
+      min-height: 100vh; display:flex; align-items:center; justify-content:center;
+      font-family: 'Courier New', monospace; overflow: hidden;
+    }
+    .game-frame {
+      position: relative; width: 960px; height: 540px;
+      background: linear-gradient(160deg,#000510,#00081a,#000510);
+      border: 1px solid rgba(0,200,255,0.2);
+      border-radius: 8px; overflow: hidden;
+    }
+    /* Fake scene background */
+    .scene-bg {
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(ellipse at 30% 60%, rgba(0,100,80,0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 70% 40%, rgba(0,50,150,0.1) 0%, transparent 50%),
+        linear-gradient(0deg, #000208 0%, #00040f 40%, #000208 100%);
+    }
+    /* Corridor lines */
+    .corridor { position:absolute; inset:0; }
+    .corridor::before {
+      content:''; position:absolute;
+      left:35%; right:35%; top:30%; bottom:30%;
+      border: 1px solid rgba(0,200,255,0.06);
+    }
+    .corridor::after {
+      content:''; position:absolute;
+      left:25%; right:25%; top:20%; bottom:20%;
+      border: 1px solid rgba(0,200,255,0.04);
+    }
+    /* Grid lines (floor/ceiling) */
+    .grid {
+      position:absolute; inset:0;
+      background-image:
+        linear-gradient(rgba(0,200,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,200,255,0.03) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+    /* Neon glow blobs */
+    .glow-green { position:absolute; width:200px; height:200px; border-radius:50%;
+      background: radial-gradient(circle, rgba(0,255,136,0.07) 0%, transparent 70%);
+      top:20%; right:10%; }
+    .glow-blue  { position:absolute; width:180px; height:180px; border-radius:50%;
+      background: radial-gradient(circle, rgba(0,180,255,0.08) 0%, transparent 70%);
+      bottom:15%; left:15%; }
+
+    /* Crosshair */
+    .crosshair { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); }
+    .ch-h { position:absolute; width:20px; height:2px; background:rgba(0,240,255,0.9);
+      top:50%; left:50%; transform:translate(-50%,-50%); }
+    .ch-v { position:absolute; width:2px; height:20px; background:rgba(0,240,255,0.9);
+      top:50%; left:50%; transform:translate(-50%,-50%); }
+    .ch-dot { position:absolute; width:3px; height:3px; border-radius:50%; background:#fff;
+      top:50%; left:50%; transform:translate(-50%,-50%); }
+
+    /* HUD panels */
+    .hud { position:absolute; inset:0; pointer-events:none; }
+    .panel {
+      position:absolute;
+      background: rgba(0,8,24,0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(0,200,255,0.22);
+      border-radius: 10px; padding:10px 14px;
+      color:#fff; font-size:11px; letter-spacing:1px;
+    }
+
+    /* Health panel */
+    .p-health { top:16px; left:16px; min-width:140px; }
+    .bar-lbl { color:rgba(160,220,255,0.7); font-size:10px; margin-bottom:5px; }
+    .bar-track { width:115px; height:6px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden; }
+    .bar-fill { height:100%; border-radius:3px; }
+    .fill-hp  { width:85%; background:linear-gradient(90deg,#00bfff,#00ffcc); }
+    .fill-en  { width:62%; background:linear-gradient(90deg,#ffd700,#ff8c00); }
+    .bar-val  { font-size:13px; font-weight:bold; color:#00eeff; margin-top:4px; }
+
+    /* Energy panel */
+    .p-energy { top:16px; right:16px; min-width:140px; text-align:right; }
+    .p-energy .bar-track { margin-left:auto; }
+
+    /* Floor/gravity */
+    .p-floor { top:16px; left:50%; transform:translateX(-50%); text-align:center; white-space:nowrap; }
+    .floor-txt { font-size:13px; color:#00eeff; text-shadow:0 0 10px #00eeff; letter-spacing:3px; }
+    .grav-txt  { font-size:10px; color:#ffd700; margin-top:4px; text-shadow:0 0 8px #ffd700; }
+
+    /* Objective */
+    .p-obj { bottom:80px; right:16px; max-width:200px; text-align:right; }
+    .obj-ttl { color:rgba(160,220,255,0.6); font-size:9px; margin-bottom:5px; }
+    .obj-txt { color:#00ff88; font-size:11px; text-shadow:0 0 8px #00ff88; line-height:1.6; }
+
+    /* Inventory */
+    .p-inv { bottom:80px; left:16px; }
+    .slots { display:flex; gap:7px; margin-top:6px; }
+    .slot {
+      width:34px; height:34px; border:1px solid rgba(0,200,255,0.35); border-radius:6px;
+      display:flex; align-items:center; justify-content:center; font-size:17px;
+      background:rgba(0,8,24,0.5);
+    }
+    .slot.active { border-color:#ffd700; box-shadow:0 0 8px #ffd700; }
+
+    /* Minimap */
+    .p-mini { bottom:80px; left:50%; transform:translateX(-50%); }
+    .mini-lbl { text-align:center; color:rgba(160,220,255,0.7); font-size:10px; margin-bottom:5px; letter-spacing:1px; }
+    .minimap  { width:100px; height:100px; position:relative;
+      border:1px solid rgba(0,200,255,0.35); border-radius:8px; overflow:hidden;
+      background:#050d18; }
+    .mm-cell  { position:absolute; }
+    .mm-player { position:absolute; width:6px; height:6px; border-radius:50%;
+      background:#ffd700; box-shadow:0 0 4px #ffd700;
+      top:12%; left:12%; transform:translate(-50%,-50%); }
+    .mm-exit  { position:absolute; width:6px; height:6px; border-radius:50%;
+      background:#00ff88; box-shadow:0 0 4px #00ff88;
+      bottom:10%; right:10%; }
+
+    /* Bottom bar */
+    .p-bottom {
+      bottom:16px; left:50%; transform:translateX(-50%);
+      background:rgba(0,8,24,0.6); border:1px solid rgba(0,200,255,0.15);
+      border-radius:8px; padding:6px 20px;
+      font-size:10px; color:rgba(0,200,255,0.5); letter-spacing:2px;
+      white-space:nowrap;
+    }
+
+    /* Danger indicator */
+    .p-danger {
+      top:50%; right:16px; transform:translateY(-50%);
+      color:#ff2200; font-size:10px; letter-spacing:2px;
+      text-shadow:0 0 8px #ff2200; writing-mode:vertical-rl;
+      background:rgba(50,0,0,0.4); border:1px solid rgba(255,0,0,0.2);
+      border-radius:6px; padding:8px 5px; display:none;
+    }
+
+    /* Labels */
+    .label-tag {
+      position:absolute; font-size:9px; color:rgba(0,200,255,0.4);
+      letter-spacing:2px; border:1px dashed rgba(0,200,255,0.15);
+      padding:2px 6px; border-radius:4px; background:rgba(0,8,24,0.5);
+    }
+    .lt-health { top:72px; left:16px; }
+    .lt-energy { top:72px; right:16px; }
+    .lt-floor  { top:72px; left:50%; transform:translateX(-50%); }
+    .lt-obj    { bottom:140px; right:16px; }
+    .lt-inv    { bottom:140px; left:16px; }
+    .lt-mini   { bottom:145px; left:50%; transform:translateX(-50%); }
+
+    /* Corner decorations */
+    .corner { position:absolute; width:20px; height:20px; }
+    .corner.tl { top:8px; left:8px; border-top:2px solid rgba(0,200,255,0.4); border-left:2px solid rgba(0,200,255,0.4); }
+    .corner.tr { top:8px; right:8px; border-top:2px solid rgba(0,200,255,0.4); border-right:2px solid rgba(0,200,255,0.4); }
+    .corner.bl { bottom:8px; left:8px; border-bottom:2px solid rgba(0,200,255,0.4); border-left:2px solid rgba(0,200,255,0.4); }
+    .corner.br { bottom:8px; right:8px; border-bottom:2px solid rgba(0,200,255,0.4); border-right:2px solid rgba(0,200,255,0.4); }
+
+    /* Score */
+    .p-score { top:16px; left:50%; transform:translateX(-50%) translateY(45px);
+      text-align:center; font-size:10px; color:rgba(255,215,0,0.5); letter-spacing:2px; }
+
+    /* Neon strip decorations */
+    .neon-h { position:absolute; height:1px; left:0; right:0;
+      background:linear-gradient(90deg,transparent,rgba(0,200,255,0.3),transparent); }
+    .neon-h.top    { top:60px; }
+    .neon-h.bottom { bottom:60px; }
+  </style>
+</head>
+<body>
+<div class="game-frame">
+  <!-- Background -->
+  <div class="scene-bg"></div>
+  <div class="corridor"></div>
+  <div class="grid"></div>
+  <div class="glow-green"></div>
+  <div class="glow-blue"></div>
+
+  <!-- Neon separators -->
+  <div class="neon-h top"></div>
+  <div class="neon-h bottom"></div>
+
+  <!-- Corner decorations -->
+  <div class="corner tl"></div>
+  <div class="corner tr"></div>
+  <div class="corner bl"></div>
+  <div class="corner br"></div>
+
+  <!-- Crosshair -->
+  <div class="crosshair">
+    <div class="ch-h"></div>
+    <div class="ch-v"></div>
+    <div class="ch-dot"></div>
+  </div>
+
+  <!-- HUD -->
+  <div class="hud">
+    <!-- Health -->
+    <div class="panel p-health">
+      <div class="bar-lbl">❤ SALOMATLIK</div>
+      <div class="bar-track"><div class="bar-fill fill-hp"></div></div>
+      <div class="bar-val">85</div>
+    </div>
+    <!-- Energy -->
+    <div class="panel p-energy">
+      <div class="bar-lbl">⚡ ENERGIYA</div>
+      <div class="bar-track"><div class="bar-fill fill-en"></div></div>
+      <div class="bar-val">62</div>
+    </div>
+    <!-- Floor -->
+    <div class="panel p-floor">
+      <div class="floor-txt">QAVAT: 1</div>
+      <div class="grav-txt">↕ NORMAL GRAVITATSIYA</div>
+    </div>
+    <!-- Objective -->
+    <div class="panel p-obj">
+      <div class="obj-ttl">🎯 MAQSAD</div>
+      <div class="obj-txt">LABIRINTDAN<br>CHIQISHNI TOP!</div>
+    </div>
+    <!-- Inventory -->
+    <div class="panel p-inv">
+      <div class="bar-lbl">🎒 USKUNALAR</div>
+      <div class="slots">
+        <div class="slot active">🔦</div>
+        <div class="slot">🔋</div>
+        <div class="slot">🗝️</div>
+      </div>
+    </div>
+    <!-- Minimap -->
+    <div class="panel p-mini">
+      <div class="mini-lbl">🗺 MINIMAP</div>
+      <div class="minimap">
+        <div class="mm-player"></div>
+        <div class="mm-exit"></div>
+        <!-- Mini maze lines -->
+        <svg width="100" height="100" style="position:absolute;inset:0;opacity:0.5">
+          <line x1="0" y1="12" x2="100" y2="12" stroke="#0d2040" stroke-width="1"/>
+          <line x1="0" y1="25" x2="100" y2="25" stroke="#0d2040" stroke-width="1"/>
+          <line x1="0" y1="37" x2="100" y2="37" stroke="#0d2040" stroke-width="1"/>
+          <line x1="0" y1="50" x2="100" y2="50" stroke="#0d2040" stroke-width="1"/>
+          <line x1="0" y1="62" x2="100" y2="62" stroke="#0d2040" stroke-width="1"/>
+          <line x1="0" y1="75" x2="100" y2="75" stroke="#0d2040" stroke-width="1"/>
+          <line x1="12" y1="0" x2="12" y2="100" stroke="#0d2040" stroke-width="1"/>
+          <line x1="25" y1="0" x2="25" y2="100" stroke="#0d2040" stroke-width="1"/>
+          <line x1="37" y1="0" x2="37" y2="100" stroke="#0d2040" stroke-width="1"/>
+          <line x1="50" y1="0" x2="50" y2="100" stroke="#0d2040" stroke-width="1"/>
+          <line x1="62" y1="0" x2="62" y2="100" stroke="#0d2040" stroke-width="1"/>
+          <line x1="75" y1="0" x2="75" y2="100" stroke="#0d2040" stroke-width="1"/>
+          <rect x="0" y="0" width="100" height="100" fill="none" stroke="rgba(0,200,255,0.3)" stroke-width="1"/>
+        </svg>
+      </div>
+    </div>
+    <!-- Bottom hint -->
+    <div class="p-bottom">W A S D — HARAKAT | G — GRAVITATSIYA | F — CHIROQ | ESC — PAUZA</div>
+    <!-- Score -->
+    <div class="p-score">BALL: 0</div>
+  </div>
+</div>
+</body>
+</html>

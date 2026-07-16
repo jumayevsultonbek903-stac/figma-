@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Antigravity Labyrinth | Antigravitatsion Labirint</title>
+  <meta name="description" content="Futuristik antigravitatsion labirintda navigatsiya qiling. Birinchi shaxsdan ko'rinish bilan 3D o'yin.">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #000;
+      font-family: 'Courier New', monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+    #canvas { display: block; width: 100vw; height: 100vh; }
+
+    #hud {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .hud-panel {
+      position: absolute;
+      background: rgba(0,10,30,0.65);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(0,200,255,0.25);
+      border-radius: 12px;
+      padding: 10px 14px;
+      color: #fff;
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    #hud-health { top: 20px; left: 20px; min-width: 145px; }
+    #hud-energy { top: 20px; right: 20px; min-width: 145px; text-align: right; }
+    #hud-floor  { top: 20px; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+    #hud-obj    { bottom: 90px; right: 20px; max-width: 210px; text-align: right; }
+    #hud-inv    { bottom: 90px; left: 20px; }
+    #hud-minimap{ bottom: 90px; left: 50%; transform: translateX(-50%); }
+
+    .bar-label { color: rgba(160,220,255,0.75); margin-bottom: 5px; font-size: 10px; }
+    .bar-track {
+      width: 120px; height: 6px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 3px; overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s ease; }
+    .bar-fill.health { background: linear-gradient(90deg,#00bfff,#00ffcc); width: 100%; }
+    .bar-fill.energy { background: linear-gradient(90deg,#ffd700,#ff8c00); width: 80%; }
+    .bar-value { font-size: 13px; font-weight: bold; color: #00eeff; margin-top: 4px; }
+
+    #crosshair {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      pointer-events: none; z-index: 20;
+    }
+    .ch-line { position: absolute; background: rgba(0,240,255,0.85); border-radius: 1px; }
+    .ch-h { width: 22px; height: 2px; top: 50%; left: 50%; transform: translate(-50%,-50%); }
+    .ch-v { width: 2px; height: 22px; top: 50%; left: 50%; transform: translate(-50%,-50%); }
+    .ch-dot { width: 3px; height: 3px; border-radius: 50%; top: 50%; left: 50%; transform: translate(-50%,-50%); background: #fff; }
+
+    #minimap-canvas {
+      display: block; width: 100px; height: 100px;
+      border: 1px solid rgba(0,200,255,0.4); border-radius: 8px;
+    }
+    #floor-text { font-size: 13px; color: #00eeff; text-shadow: 0 0 10px #00eeff; letter-spacing: 3px; }
+    #gravity-text { font-size: 10px; color: #ffd700; margin-top: 4px; text-shadow: 0 0 8px #ffd700; }
+    .obj-title { color: rgba(160,220,255,0.6); font-size: 9px; margin-bottom: 5px; }
+    .obj-text { color: #00ff88; font-size: 11px; text-shadow: 0 0 8px #00ff88; line-height: 1.5; }
+    .inv-slots { display: flex; gap: 8px; margin-top: 6px; }
+    .inv-slot {
+      width: 36px; height: 36px;
+      border: 1px solid rgba(0,200,255,0.4); border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; background: rgba(0,10,30,0.5);
+    }
+    .inv-slot.active { border-color: #ffd700; box-shadow: 0 0 8px #ffd700; }
+
+    #alert-box {
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      background: rgba(0,5,20,0.88);
+      border: 1px solid rgba(0,200,255,0.4);
+      backdrop-filter: blur(12px);
+      border-radius: 18px;
+      padding: 36px 52px;
+      text-align: center;
+      z-index: 100; display: none;
+    }
+    #alert-box h2 { color: #00eeff; font-size: 26px; margin-bottom: 14px; letter-spacing: 5px; text-shadow: 0 0 25px #00eeff; }
+    #alert-box p  { color: rgba(200,230,255,0.85); font-size: 13px; line-height: 2; letter-spacing: 1px; }
+    #alert-box .key { color: #ffd700; font-weight: bold; }
+
+    #start-screen {
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse at center, #000b1f 0%, #000 100%);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 200;
+    }
+    #start-screen h1 {
+      font-size: clamp(26px,5vw,50px);
+      color: #00eeff;
+      text-shadow: 0 0 40px #00eeff, 0 0 80px #0088ff;
+      letter-spacing: 6px; margin-bottom: 8px;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    .sub { color: rgba(255,215,0,0.85); font-size: 14px; letter-spacing: 5px; margin-bottom: 36px; text-shadow: 0 0 15px #ffd700; }
+    .neon-line { width: 220px; height: 1px; background: linear-gradient(90deg,transparent,#00eeff,transparent); margin: 14px auto; }
+    .controls-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 9px 36px; margin-bottom: 32px;
+      font-size: 12px; letter-spacing: 1px;
+      color: rgba(200,230,255,0.75);
+    }
+    .ctrl-key { color: #ffd700; }
+    .start-btn {
+      padding: 14px 52px;
+      background: linear-gradient(135deg,#003355,#006688);
+      border: 1px solid #00eeff; border-radius: 8px;
+      color: #00eeff; font-family: 'Courier New', monospace;
+      font-size: 16px; letter-spacing: 4px; cursor: pointer;
+      pointer-events: all; text-transform: uppercase;
+      box-shadow: 0 0 30px rgba(0,200,255,0.3);
+      transition: all 0.3s;
+    }
+    .start-btn:hover {
+      background: linear-gradient(135deg,#004466,#0088aa);
+      box-shadow: 0 0 55px rgba(0,200,255,0.6);
+      transform: scale(1.05);
+    }
+    #stars { position: absolute; inset: 0; }
+    #content { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+
+    @keyframes pulse {
+      0%,100%{ text-shadow: 0 0 40px #00eeff, 0 0 80px #0088ff; }
+      50%{ text-shadow: 0 0 60px #00eeff, 0 0 130px #0088ff, 0 0 5px #fff; }
+    }
+
+    #damage-flash, #gravity-flash {
+      position: fixed; inset: 0;
+      pointer-events: none; z-index: 50;
+      transition: background 0.12s;
+    }
+    #damage-flash  { background: rgba(255,0,0,0); }
+    #gravity-flash { background: rgba(0,200,255,0); }
+
+    #controls-hint {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      color: rgba(0,200,255,0.45); font-size: 10px; letter-spacing: 2px;
+      pointer-events: none; z-index: 10;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ===== START SCREEN ===== -->
+<div id="start-screen">
+  <canvas id="stars"></canvas>
+  <div id="content">
+    <h1>⚡ ANTIGRAVITY LABYRINTH</h1>
+    <div class="sub">ANTIGRAVITATSION LABIRINT</div>
+    <div class="neon-line"></div>
+    <div class="controls-grid">
+      <span><span class="ctrl-key">W A S D</span> — Harakat</span>
+      <span><span class="ctrl-key">MOUSE</span> — Ko'rish</span>
+      <span><span class="ctrl-key">G</span> — Gravitatsiya o'zgartir</span>
+      <span><span class="ctrl-key">SPACE</span> — Sakrash</span>
+      <span><span class="ctrl-key">F</span> — Chiroq yoq/o'chir</span>
+      <span><span class="ctrl-key">ESC</span> — Pauza</span>
+    </div>
+    <div class="neon-line"></div>
+    <button class="start-btn" id="start-btn">▶ O'YINNI BOSHLASH</button>
+  </div>
+</div>
+
+<!-- ===== GAME CANVAS ===== -->
+<canvas id="canvas"></canvas>
+
+<!-- ===== HUD ===== -->
+<div id="hud" style="display:none">
+  <div class="hud-panel" id="hud-health">
+    <div class="bar-label">❤ SALOMATLIK</div>
+    <div class="bar-track"><div class="bar-fill health" id="health-bar"></div></div>
+    <div class="bar-value" id="health-val">100</div>
+  </div>
+  <div class="hud-panel" id="hud-energy">
+    <div class="bar-label">⚡ ENERGIYA</div>
+    <div class="bar-track" style="margin-left:auto">
+      <div class="bar-fill energy" id="energy-bar"></div>
+    </div>
+    <div class="bar-value" id="energy-val">80</div>
+  </div>
+  <div class="hud-panel" id="hud-floor">
+    <div id="floor-text">QAVAT: 1</div>
+    <div id="gravity-text">↕ NORMAL GRAVITATSIYA</div>
+  </div>
+  <div class="hud-panel" id="hud-obj">
+    <div class="obj-title">🎯 MAQSAD</div>
+    <div class="obj-text" id="obj-text">LABIRINTDAN<br>CHIQISHNI TOP!</div>
+  </div>
+  <div class="hud-panel" id="hud-inv">
+    <div class="bar-label">🎒 USKUNALAR</div>
+    <div class="inv-slots">
+      <div class="inv-slot active" title="Chiroq">🔦</div>
+      <div class="inv-slot" title="Batareya">🔋</div>
+      <div class="inv-slot" title="Kalit">🗝️</div>
+    </div>
+  </div>
+  <div class="hud-panel" id="hud-minimap">
+    <div class="bar-label" style="text-align:center;margin-bottom:5px">🗺 MINIMAP</div>
+    <canvas id="minimap-canvas" width="100" height="100"></canvas>
+  </div>
+</div>
+
+<!-- ===== CROSSHAIR ===== -->
+<div id="crosshair" style="display:none">
+  <div class="ch-line ch-h"></div>
+  <div class="ch-line ch-v"></div>
+  <div class="ch-line ch-dot"></div>
+</div>
+
+<!-- ===== FLASH OVERLAYS ===== -->
+<div id="damage-flash"></div>
+<div id="gravity-flash"></div>
+
+<!-- ===== ALERT BOX ===== -->
+<div id="alert-box">
+  <h2 id="alert-title">PAUZA</h2>
+  <p id="alert-body"></p>
+</div>
+
+<!-- ===== BOTTOM HINT ===== -->
+<div id="controls-hint" style="display:none">
+  EKRANGA BOSING — BOSHQARISH UCHUN KURSOR USHLANADI
+</div>
+
+<!-- ===== THREE.JS ===== -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ─────────────────────────────────────────────
+// STAR CANVAS (start screen)
+// ─────────────────────────────────────────────
+(function(){
+  const c = document.getElementById('stars');
+  c.width = window.innerWidth;
+  c.height = window.innerHeight;
+  const ctx = c.getContext('2d');
+  for(let i=0;i<350;i++){
+    const r = Math.random()*1.5;
+    ctx.fillStyle = `rgba(255,255,255,${Math.random()*0.85+0.1})`;
+    ctx.beginPath();
+    ctx.arc(Math.random()*c.width, Math.random()*c.height, r, 0, Math.PI*2);
+    ctx.fill();
+  }
+})();
+
+// ─────────────────────────────────────────────
+// GAME STATE
+// ─────────────────────────────────────────────
+const state = {
+  health: 100,
+  energy: 80,
+  gravityDir: 1,   // 1=normal, -1=inverted
+  flashOn: true,
+  paused: false,
+  running: false,
+  dead: false,
+  won: false,
+};
+
+let scene, camera, renderer, clock;
+let playerVel = new THREE.Vector3();
+let onGround = false;
+let yaw = 0, pitch = 0;
+const SPEED      = 9;
+const JUMP_FORCE = 7;
+const GRAVITY    = 22;
+const CELL       = 4;
+const WALL_H     = 4;
+const keys = {};
+let pointerLocked = false;
+let flashlight;
+let exitMesh, exitLight;
+let enemies     = [];
+let neonLights  = [];
+let particleGeo, particlePos;
+let minimapCtx;
+let damageTimer = 0;
+
+// ─────────────────────────────────────────────
+// LABYRINTH MAP  (1=wall, 0=open, 2=exit)
+// ─────────────────────────────────────────────
+const MAP = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,1],
+  [1,0,1,0,1,0,1,1,0,1,1,0,1,1,0,1],
+  [1,0,1,0,0,0,1,0,0,0,0,0,0,1,0,1],
+  [1,0,1,1,1,1,1,0,1,1,1,1,0,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1],
+  [1,1,1,0,1,1,1,1,1,0,1,1,1,1,0,1],
+  [1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,1],
+  [1,0,1,1,1,0,1,0,0,0,1,1,1,0,1,1],
+  [1,0,0,0,0,0,1,1,1,0,1,0,0,0,0,1],
+  [1,1,1,1,0,1,1,0,0,0,1,0,1,1,0,1],
+  [1,0,0,0,0,0,0,0,1,0,0,0,1,0,0,1],
+  [1,0,1,1,1,1,0,1,1,1,1,0,1,0,1,1],
+  [1,0,0,0,0,1,0,0,0,0,0,0,0,0,2,1],
+  [1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+
+function cellAt(x, z) {
+  const col = Math.round(x / CELL);
+  const row = Math.round(z / CELL);
+  if (row < 0 || row >= MAP.length || col < 0 || col >= MAP[0].length) return 1;
+  return MAP[row][col];
+}
+const isWall = (x, z) => cellAt(x, z) === 1;
+const isExit = (x, z) => cellAt(x, z) === 2;
+
+// ─────────────────────────────────────────────
+// START GAME
+// ─────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('click', startGame);
+
+function startGame() {
+  document.getElementById('start-screen').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  document.getElementById('crosshair').style.display = 'block';
+  document.getElementById('controls-hint').style.display = 'block';
+  state.running = true;
+  initThree();
+  animate();
+}
+
+// ─────────────────────────────────────────────
+// THREE.JS INIT
+// ─────────────────────────────────────────────
+function initThree() {
+  clock = new THREE.Clock();
+
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.75;
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x000408, 0.038);
+  scene.background = new THREE.Color(0x000208);
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 180);
+  camera.position.set(CELL, 1.7, CELL);
+
+  scene.add(new THREE.AmbientLight(0x030510, 3));
+
+  buildLabyrinth();
+  buildStarField();
+  buildParticles();
+  buildExit();
+  buildEnemies();
+  buildFlashlight();
+  minimapCtx = document.getElementById('minimap-canvas').getContext('2d');
+
+  // Input
+  document.addEventListener('keydown', e => { keys[e.code] = true; onKeyDown(e); });
+  document.addEventListener('keyup',   e => { keys[e.code] = false; });
+  document.addEventListener('mousemove', onMouseMove);
+  document.getElementById('canvas').addEventListener('click', () => {
+    if (!pointerLocked) document.getElementById('canvas').requestPointerLock();
+  });
+  document.addEventListener('pointerlockchange', () => {
+    pointerLocked = !!document.pointerLockElement;
+    document.getElementById('controls-hint').style.display = pointerLocked ? 'none' : 'block';
+  });
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+
+// ─────────────────────────────────────────────
+// BUILD LABYRINTH
+// ─────────────────────────────────────────────
+function buildLabyrinth() {
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x12122a, roughness: 0.85, metalness: 0.2 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x0a0a18, roughness: 1.0 });
+  const wallGeo  = new THREE.BoxGeometry(CELL, WALL_H, CELL);
+  const floorGeo = new THREE.PlaneGeometry(CELL, CELL);
+
+  for (let r = 0; r < MAP.length; r++) {
+    for (let c = 0; c < MAP[r].length; c++) {
+      const x = c * CELL, z = r * CELL;
+      if (MAP[r][c] === 1) {
+        const w = new THREE.Mesh(wallGeo, wallMat);
+        w.position.set(x, WALL_H/2, z);
+        w.castShadow = true; w.receiveShadow = true;
+        scene.add(w);
+        if (Math.random() < 0.28) addNeonStrip(x, z);
+      } else {
+        const f = new THREE.Mesh(floorGeo, floorMat);
+        f.rotation.x = -Math.PI/2; f.position.set(x, 0, z);
+        f.receiveShadow = true; scene.add(f);
+        const ce = new THREE.Mesh(floorGeo, floorMat);
+        ce.rotation.x = Math.PI/2; ce.position.set(x, WALL_H, z);
+        ce.receiveShadow = true; scene.add(ce);
+      }
+    }
+  }
+}
+
+function addNeonStrip(x, z) {
+  const palette = [0x00ff88, 0x00eeff, 0x8800ff, 0x0088ff];
+  const col = palette[Math.floor(Math.random()*palette.length)];
+  const horiz = Math.random()<0.5;
+  const geo = new THREE.BoxGeometry(horiz?CELL:0.05, 0.05, horiz?0.05:CELL);
+  const mat = new THREE.MeshStandardMaterial({ color:col, emissive:col, emissiveIntensity:3 });
+  const strip = new THREE.Mesh(geo, mat);
+  const ht = Math.random()*2+0.4;
+  strip.position.set(x, ht, z);
+  scene.add(strip);
+  const pl = new THREE.PointLight(col, 1.8, 7);
+  pl.position.copy(strip.position);
+  scene.add(pl);
+  neonLights.push({ light:pl, t:Math.random()*Math.PI*2 });
+}
+
+// ─────────────────────────────────────────────
+// STAR FIELD (3D)
+// ─────────────────────────────────────────────
+function buildStarField() {
+  const geo = new THREE.BufferGeometry();
+  const v = []; for(let i=0;i<1800;i++){
+    v.push((Math.random()-.5)*280,(Math.random()-.5)*280,(Math.random()-.5)*280);
+  }
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({color:0xffffff,size:0.25,sizeAttenuation:true})));
+}
+
+// ─────────────────────────────────────────────
+// FLOATING PARTICLES
+// ─────────────────────────────────────────────
+function buildParticles() {
+  const N=400;
+  particleGeo = new THREE.BufferGeometry();
+  particlePos = new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    particlePos[i*3]   = (Math.random()-.5)*60;
+    particlePos[i*3+1] = Math.random()*WALL_H;
+    particlePos[i*3+2] = (Math.random()-.5)*60;
+  }
+  particleGeo.setAttribute('position',new THREE.Float32BufferAttribute(particlePos,3));
+  scene.add(new THREE.Points(particleGeo,
+    new THREE.PointsMaterial({color:0x00ccff,size:0.07,transparent:true,opacity:0.55})));
+}
+
+// ─────────────────────────────────────────────
+// EXIT PORTAL
+// ─────────────────────────────────────────────
+function buildExit() {
+  const exC=14, exR=13;
+  const geo = new THREE.TorusGeometry(1.1,0.14,16,48);
+  const mat = new THREE.MeshStandardMaterial({color:0x00ff88,emissive:0x00ff88,emissiveIntensity:3.5});
+  exitMesh = new THREE.Mesh(geo,mat);
+  exitMesh.position.set(exC*CELL, 2, exR*CELL);
+  exitMesh.rotation.y = Math.PI/2;
+  scene.add(exitMesh);
+  exitLight = new THREE.PointLight(0x00ff88,5,12);
+  exitLight.position.copy(exitMesh.position);
+  scene.add(exitLight);
+}
+
+// ─────────────────────────────────────────────
+// ENEMIES
+// ─────────────────────────────────────────────
+function buildEnemies() {
+  const spawns = [
+    {x:4*CELL,z:5*CELL},{x:9*CELL,z:7*CELL},
+    {x:5*CELL,z:11*CELL},{x:12*CELL,z:9*CELL},{x:7*CELL,z:3*CELL},
+  ];
+  spawns.forEach(sp => {
+    const geo = new THREE.SphereGeometry(0.42,10,10);
+    const mat = new THREE.MeshStandardMaterial({color:0xcc1100,emissive:0xff2200,emissiveIntensity:1.8});
+    const mesh = new THREE.Mesh(geo,mat);
+    mesh.position.set(sp.x,1.6,sp.z);
+    scene.add(mesh);
+
+    // Eyes
+    const eGeo = new THREE.SphereGeometry(0.1,6,6);
+    const eMat = new THREE.MeshStandardMaterial({color:0xff0000,emissive:0xff0000,emissiveIntensity:6});
+    [-0.15,0.15].forEach(ox=>{
+      const eye = new THREE.Mesh(eGeo,eMat);
+      eye.position.set(ox,0.12,-0.38); mesh.add(eye);
+    });
+    const pl = new THREE.PointLight(0xff2200,2.5,6);
+    mesh.add(pl);
+
+    enemies.push({mesh, speed:1.4+Math.random()*0.8, radius:1.8+Math.random()*2,
+                  cx:sp.x, cz:sp.z, t:Math.random()*Math.PI*2});
+  });
+}
+
+// ─────────────────────────────────────────────
+// FLASHLIGHT
+// ─────────────────────────────────────────────
+function buildFlashlight() {
+  flashlight = new THREE.SpotLight(0x99ccff, 9, 28, Math.PI/7.5, 0.28, 1.6);
+  flashlight.castShadow = true;
+  camera.add(flashlight);
+  camera.add(flashlight.target);
+  flashlight.target.position.set(0,0,-1);
+  scene.add(camera);
+}
+
+// ─────────────────────────────────────────────
+// INPUT HANDLERS
+// ─────────────────────────────────────────────
+function onKeyDown(e) {
+  if(e.code==='KeyG')   switchGravity();
+  if(e.code==='KeyF')   toggleFlash();
+  if(e.code==='Escape') togglePause();
+}
+
+function switchGravity() {
+  if(state.energy < 15) return;
+  state.energy -= 18;
+  state.gravityDir *= -1;
+  playerVel.y = 0;
+  document.getElementById('gravity-text').textContent =
+    state.gravityDir===1 ? '↕ NORMAL GRAVITATSIYA' : '↕ TESKARI GRAVITATSIYA';
+  doGravityFlash();
+}
+function toggleFlash()  { state.flashOn = !state.flashOn; flashlight.visible = state.flashOn; }
+function togglePause()  {
+  if(state.dead||state.won) return;
+  state.paused = !state.paused;
+  const box = document.getElementById('alert-box');
+  if(state.paused){
+    box.style.display='block';
+    document.getElementById('alert-title').textContent='⏸ PAUZA';
+    document.getElementById('alert-body').innerHTML=
+      '<span class="key">ESC</span> — Davom etish<br>' +
+      '<span class="key">G</span> — Gravitatsiya almashtirish<br>' +
+      '<span class="key">F</span> — Chiroq yoq/o\'chir';
+    if(pointerLocked) document.exitPointerLock();
+  } else {
+    box.style.display='none';
+  }
+}
+
+function onMouseMove(e) {
+  if(!pointerLocked||state.paused) return;
+  yaw   -= e.movementX * 0.0018;
+  pitch -= e.movementY * 0.0018;
+  pitch = Math.max(-1.1, Math.min(1.1, pitch));
+}
+
+// ─────────────────────────────────────────────
+// UPDATE
+// ─────────────────────────────────────────────
+function update(dt) {
+  if(state.paused || !state.running) return;
+  const t = clock.elapsedTime;
+
+  // Rotate camera
+  camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+
+  // Move
+  const fwd   = new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(0,yaw,0));
+  const right = new THREE.Vector3(1,0, 0).applyEuler(new THREE.Euler(0,yaw,0));
+  const dir   = new THREE.Vector3();
+  if(keys['KeyW']) dir.add(fwd);
+  if(keys['KeyS']) dir.sub(fwd);
+  if(keys['KeyA']) dir.sub(right);
+  if(keys['KeyD']) dir.add(right);
+  if(dir.length()>0) dir.normalize();
+  const mv = dir.multiplyScalar(SPEED*dt);
+
+  const nx = camera.position.x + mv.x;
+  if(!isWall(nx, camera.position.z)) camera.position.x = nx;
+  const nz = camera.position.z + mv.z;
+  if(!isWall(camera.position.x, nz)) camera.position.z = nz;
+
+  // Gravity
+  playerVel.y -= GRAVITY * state.gravityDir * dt;
+  if(keys['Space'] && onGround) {
+    playerVel.y = JUMP_FORCE * (state.gravityDir===1?1:-1);
+    onGround = false;
+  }
+  camera.position.y += playerVel.y * dt;
+
+  // Ground/ceiling clamp
+  const floorY = state.gravityDir===1 ? 1.7 : WALL_H-1.7;
+  const ceilY  = state.gravityDir===1 ? WALL_H-0.4 : 0.4;
+  if(state.gravityDir===1) {
+    if(camera.position.y<=floorY){ camera.position.y=floorY; playerVel.y=0; onGround=true; }
+    if(camera.position.y>=ceilY) { camera.position.y=ceilY;  playerVel.y=0; }
+  } else {
+    if(camera.position.y>=floorY){ camera.position.y=floorY; playerVel.y=0; onGround=true; }
+    if(camera.position.y<=ceilY) { camera.position.y=ceilY;  playerVel.y=0; }
+  }
+
+  // Check exit
+  if(isExit(camera.position.x, camera.position.z) && !state.won) showWin();
+
+  // Enemies
+  enemies.forEach(en => {
+    en.t += dt;
+    en.mesh.position.x = en.cx + Math.cos(en.t*en.speed)*en.radius;
+    en.mesh.position.z = en.cz + Math.sin(en.t*en.speed)*en.radius;
+    en.mesh.position.y = state.gravityDir===1 ? 1.6 : WALL_H-1.6;
+    en.mesh.rotation.y += dt*2.5;
+    if(camera.position.distanceTo(en.mesh.position)<1.6 && damageTimer<=0) {
+      state.health = Math.max(0, state.health-12);
+      doDamageFlash(); damageTimer=0.5;
+      if(state.health<=0 && !state.dead) showDead();
+    }
+  });
+  if(damageTimer>0) damageTimer-=dt;
+
+  // Particles drift
+  const N=particlePos.length/3;
+  for(let i=0;i<N;i++){
+    particlePos[i*3+1] += state.gravityDir*dt*0.25;
+    if(particlePos[i*3+1]>WALL_H) particlePos[i*3+1]=0;
+    if(particlePos[i*3+1]<0)      particlePos[i*3+1]=WALL_H;
+  }
+  particleGeo.attributes.position.needsUpdate=true;
+
+  // Neon flicker
+  neonLights.forEach(n=>{ n.t+=dt*4; n.light.intensity=1.5+Math.sin(n.t)*0.4+(Math.random()<0.008?-0.7:0); });
+
+  // Exit portal spin
+  exitMesh.rotation.z += dt*1.2;
+  exitMesh.scale.setScalar(1+Math.sin(t*3)*0.06);
+  exitLight.intensity = 4+Math.sin(t*5)*1.5;
+
+  // Energy regen
+  state.energy = Math.min(100, state.energy + dt*3);
+
+  updateHUD();
+  drawMinimap();
+}
+
+// ─────────────────────────────────────────────
+// HUD
+// ─────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('health-bar').style.width = state.health+'%';
+  document.getElementById('health-val').textContent = Math.round(state.health);
+  document.getElementById('energy-bar').style.width = state.energy+'%';
+  document.getElementById('energy-val').textContent = Math.round(state.energy);
+}
+
+function drawMinimap() {
+  const ctx=minimapCtx, cw=100, ch=100;
+  const rows=MAP.length, cols=MAP[0].length;
+  const tw=cw/cols, th=ch/rows;
+  ctx.clearRect(0,0,cw,ch);
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+    ctx.fillStyle = MAP[r][c]===1?'#0a1620': MAP[r][c]===2?'#00ff88':'#0d2540';
+    ctx.fillRect(c*tw,r*th,tw,th);
+  }
+  const pc=camera.position.x/CELL, pr=camera.position.z/CELL;
+  ctx.fillStyle='#ffd700';
+  ctx.beginPath(); ctx.arc(pc*tw, pr*th, 2.8, 0, Math.PI*2); ctx.fill();
+}
+
+// ─────────────────────────────────────────────
+// FLASH EFFECTS
+// ─────────────────────────────────────────────
+let _dft, _gft;
+function doDamageFlash(){
+  const el=document.getElementById('damage-flash');
+  el.style.background='rgba(255,0,0,0.28)';
+  clearTimeout(_dft); _dft=setTimeout(()=>el.style.background='rgba(255,0,0,0)',200);
+}
+function doGravityFlash(){
+  const el=document.getElementById('gravity-flash');
+  el.style.background='rgba(0,200,255,0.38)';
+  clearTimeout(_gft); _gft=setTimeout(()=>el.style.background='rgba(0,200,255,0)',350);
+}
+
+// ─────────────────────────────────────────────
+// WIN / DEAD
+// ─────────────────────────────────────────────
+function showWin(){
+  state.won=true; state.running=false;
+  document.getElementById('alert-box').style.display='block';
+  document.getElementById('alert-title').textContent="🏆 G'ALABA!";
+  document.getElementById('alert-body').innerHTML=
+    'Tabriklaymiz!<br>Antigravitatsion labirintdan<br>muvaffaqiyatli chiqdingiz!<br><br>'+
+    '<span class="key">F5</span> — Qayta o\'ynash';
+  if(pointerLocked) document.exitPointerLock();
+}
+function showDead(){
+  state.dead=true; state.running=false;
+  document.getElementById('alert-box').style.display='block';
+  document.getElementById('alert-title').textContent='💀 VAFOT ETDINGIZ';
+  document.getElementById('alert-body').innerHTML=
+    'Dushmanlar sizi mag\'lub etdi.<br>Keyingi safar ehtiyotroq bo\'ling!<br><br>'+
+    '<span class="key">F5</span> — Qayta urinib ko\'ring';
+  if(pointerLocked) document.exitPointerLock();
+}
+
+// ─────────────────────────────────────────────
+// RENDER LOOP
+// ─────────────────────────────────────────────
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  update(dt);
+  renderer.render(scene, camera);
+}
+</script>
+</body>
+</html>
